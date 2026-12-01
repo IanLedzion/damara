@@ -90,8 +90,14 @@ public abstract class UnitOfWorkBase : IDisposable, IUnitOfWork
     /// <summary>
     /// Saves the changes.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The unit of work has been disposed.</exception>
     public void SaveChanges()
     {
+        if (this.disposed)
+        {
+            throw new ObjectDisposedException(this.GetType().Name, "Cannot access disposed unit of work");
+        }
+
         try
         {
             this.beforeSaveChanges?.Raise(this, new BeforeSaveChangesArgs());
