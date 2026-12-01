@@ -1,4 +1,4 @@
-﻿// <copyright file="PageModelBase[TUnitOfWork].cs" company="Ian Ledzion.">
+﻿// <copyright file="PageModelBase{TUnitOfWork}.cs" company="Ian Ledzion.">
 // Copyright © Ian Ledzion. All rights reserved.
 // </copyright>
 

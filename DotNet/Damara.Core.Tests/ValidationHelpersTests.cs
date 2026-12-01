@@ -44,8 +44,8 @@ public class ValidationHelpersTests
 
         var array = JArray.Parse(messages);
         var message = array[0];
-        Assert.AreEqual("Error", message["Severity"], "Severity not set");
-        Assert.AreEqual("Error Status", message["Message"], "Severity not set");
+        Assert.AreEqual("Error", message.Value<string>("Severity"), "Severity not set");
+        Assert.AreEqual("Error Status", message.Value<string>("Message"), "Severity not set");
     }
 
     /// <summary>

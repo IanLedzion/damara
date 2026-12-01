@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 		<LangVersion>latest</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Version>5.0.0</Version>
@@ -17,16 +17,25 @@
 	<ItemGroup>
 		<PackageReference Include="EmailValidation" Version="1.4.0" />
 		<PackageReference Include="FluentValidation" Version="12.2.0" />
-        <PackageReference Include="libphonenumber-csharp" Version="9.0.41" />
-		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+        <PackageReference Include="libphonenumber-csharp" Version="9.0.44" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-		<PackageReference Include="Serilog" Version="4.4.0" />
-		<PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556">
+		<PackageReference Include="Serilog" Version="4.4.1" />
+		<PackageReference Include="StyleCop.Analyzers" Version="1.3.180">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 		<PackageReference Include="ThomasLevesque.WeakEvent" Version="4.1.0" />
+	</ItemGroup>
+
+	<!-- Framework references, versioned with the target framework -->
+	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>

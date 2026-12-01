@@ -24,7 +24,7 @@ public abstract class PageModelBase<TUnitOfWork, TEntityBase> : PageModelBase<TU
     /// <param name="unitOfWork">The unit of work.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="entity">The entity.</param>
-    protected PageModelBase(TUnitOfWork unitOfWork, ILogger logger, TEntityBase? entity)
+    protected PageModelBase(TUnitOfWork unitOfWork, ILogger logger, TEntityBase entity)
         : base(unitOfWork, logger)
     {
         this.Entity = entity;
