@@ -29,12 +29,16 @@ public class ChangeTrackingMockUnitOfWork : UnitOfWorkBase
     /// </summary>
     public List<EntityBase> Deleted { get; } = [];
 
+    /// <summary>
+    /// Gets or sets the action run as the cancel itself, between the before and after cancel events,
+    /// standing in for what a real unit of work does to the entities (EF Core detaches the added ones).
+    /// </summary>
+    public Action OnCancel { get; set; }
+
     protected override bool HasChangesCore => this.Added.Count + this.Modified.Count + this.Deleted.Count > 0;
 
     [Obsolete("EF Core change tracking does not support undo; kept for backwards compatibility.")]
-    protected override void CancelChangesCore()
-    {
-    }
+    protected override void CancelChangesCore() => this.OnCancel?.Invoke();
 
     protected override IEnumerable<EntityBase> GetAddedEntitiesCore() => this.Added;
 

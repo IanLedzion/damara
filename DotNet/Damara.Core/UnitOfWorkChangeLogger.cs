@@ -29,6 +29,10 @@ public sealed class UnitOfWorkChangeLogger
     private EntityBase[] pendingModified = [];
     private EntityBase[] pendingDeleted = [];
 
+    private EntityDescriptions cancelledAdded = EntityDescriptions.None;
+    private EntityDescriptions cancelledModified = EntityDescriptions.None;
+    private EntityDescriptions cancelledDeleted = EntityDescriptions.None;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="UnitOfWorkChangeLogger"/> class.
     /// </summary>
@@ -113,7 +117,11 @@ public sealed class UnitOfWorkChangeLogger
     /// <param name="args">The event arguments.</param>
     private void HandleAfterSaveChanges(object sender, AfterSaveChangesArgs args)
     {
-        this.LogChanges("saved", this.pendingAdded, this.pendingModified, this.pendingDeleted);
+        this.LogChanges(
+            operation: "saved",
+            added: EntityDescriptions.Of(this.pendingAdded),
+            modified: EntityDescriptions.Of(this.pendingModified),
+            deleted: EntityDescriptions.Of(this.pendingDeleted));
 
         this.pendingAdded = [];
         this.pendingModified = [];
@@ -121,29 +129,35 @@ public sealed class UnitOfWorkChangeLogger
     }
 
     /// <summary>
-    /// Captures and describes the pending changes before they are discarded.
+    /// Captures and describes the pending changes before they are discarded. They are described
+    /// now, not once the cancel is done: EF Core detaches the added entities, which clears their
+    /// navigations, so a ToString that reads one (a change log naming its guarantee) would throw.
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="args">The event arguments.</param>
     private void HandleBeforeCancelChanges(object sender, BeforeCancelChangesArgs args)
     {
-        this.pendingAdded = this.unitOfWork.GetAddedEntities().ToArray();
-        this.pendingModified = this.unitOfWork.GetModifiedEntities().ToArray();
-        this.pendingDeleted = this.unitOfWork.GetDeletedEntities().ToArray();
+        this.cancelledAdded = EntityDescriptions.Of(this.unitOfWork.GetAddedEntities().ToArray());
+        this.cancelledModified = EntityDescriptions.Of(this.unitOfWork.GetModifiedEntities().ToArray());
+        this.cancelledDeleted = EntityDescriptions.Of(this.unitOfWork.GetDeletedEntities().ToArray());
     }
 
     /// <summary>
-    /// Logs the changes captured before the cancel.
+    /// Logs the changes described before the cancel.
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="args">The event arguments.</param>
     private void HandleAfterCancelChanges(object sender, AfterCancelChangesArgs args)
     {
-        this.LogChanges("cancelled", this.pendingAdded, this.pendingModified, this.pendingDeleted);
+        this.LogChanges(
+            operation: "cancelled",
+            added: this.cancelledAdded,
+            modified: this.cancelledModified,
+            deleted: this.cancelledDeleted);
 
-        this.pendingAdded = [];
-        this.pendingModified = [];
-        this.pendingDeleted = [];
+        this.cancelledAdded = EntityDescriptions.None;
+        this.cancelledModified = EntityDescriptions.None;
+        this.cancelledDeleted = EntityDescriptions.None;
     }
 
     /// <summary>
@@ -151,10 +165,10 @@ public sealed class UnitOfWorkChangeLogger
     /// per kind of change as event properties.
     /// </summary>
     /// <param name="operation">The operation performed, e.g. "saved" or "cancelled".</param>
-    /// <param name="added">The added entities.</param>
-    /// <param name="modified">The modified entities.</param>
-    /// <param name="deleted">The deleted entities.</param>
-    private void LogChanges(string operation, EntityBase[] added, EntityBase[] modified, EntityBase[] deleted)
+    /// <param name="added">The added entities, described.</param>
+    /// <param name="modified">The modified entities, described.</param>
+    /// <param name="deleted">The deleted entities, described.</param>
+    private void LogChanges(string operation, EntityDescriptions added, EntityDescriptions modified, EntityDescriptions deleted)
     {
         var logger = this.loggerAccessor();
         if (logger == null)
@@ -162,32 +176,62 @@ public sealed class UnitOfWorkChangeLogger
             return;
         }
 
-        if (added.Length == 0 && modified.Length == 0 && deleted.Length == 0)
+        if (added.Count == 0 && modified.Count == 0 && deleted.Count == 0)
         {
             logger.Debug("Changes {Operation} with no pending changes", operation);
             return;
         }
 
-        if (added.Length > 0)
+        if (added.Count > 0)
         {
-            logger = logger.ForContext("AddedEntities", Describe(added));
+            logger = logger.ForContext("AddedEntities", added.Descriptions);
         }
 
-        if (modified.Length > 0)
+        if (modified.Count > 0)
         {
-            logger = logger.ForContext("ModifiedEntities", Describe(modified));
+            logger = logger.ForContext("ModifiedEntities", modified.Descriptions);
         }
 
-        if (deleted.Length > 0)
+        if (deleted.Count > 0)
         {
-            logger = logger.ForContext("DeletedEntities", Describe(deleted));
+            logger = logger.ForContext("DeletedEntities", deleted.Descriptions);
         }
 
         logger.Information(
             "Changes {Operation}: {AddedCount} added, {ModifiedCount} modified, {DeletedCount} deleted",
             operation,
-            added.Length,
-            modified.Length,
-            deleted.Length);
+            added.Count,
+            modified.Count,
+            deleted.Count);
+    }
+
+    /// <summary>
+    /// One kind of change (added, modified or deleted), described: the exact number of entities
+    /// and their capped descriptions.
+    /// </summary>
+    private sealed class EntityDescriptions
+    {
+        /// <summary>
+        /// Gets the descriptions of no entities.
+        /// </summary>
+        public static EntityDescriptions None { get; } = new() { Count = 0, Descriptions = [] };
+
+        /// <summary>
+        /// Gets the number of entities.
+        /// </summary>
+        public required int Count { get; init; }
+
+        /// <summary>
+        /// Gets the entity descriptions, as <see cref="Describe"/> lists them.
+        /// </summary>
+        public required string[] Descriptions { get; init; }
+
+        /// <summary>
+        /// Describes the entities now.
+        /// </summary>
+        /// <param name="entities">The entities.</param>
+        /// <returns>Their count and descriptions.</returns>
+        public static EntityDescriptions Of(EntityBase[] entities) =>
+            new() { Count = entities.Length, Descriptions = Describe(entities) };
     }
 }

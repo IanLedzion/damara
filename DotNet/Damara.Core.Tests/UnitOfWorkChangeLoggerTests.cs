@@ -94,6 +94,33 @@ public class UnitOfWorkChangeLoggerTests
     }
 
     /// <summary>
+    /// A cancel describes the entities as they were before it: EF Core detaches the added
+    /// entities, which clears their navigations, so a ToString that reads one would throw if it
+    /// ran after the cancel (a cancelled duplicate guarantee crashed BackOffice this way).
+    /// </summary>
+    [TestMethod]
+    public void CancelChanges_EntityUnreadableAfterCancel_DescribedBeforeCancel()
+    {
+        var events = new List<LogEvent>();
+        using var unitOfWork = new ChangeTrackingMockUnitOfWork();
+        var logger = new UnitOfWorkChangeLogger(unitOfWork, () => CreateLogger(events));
+        var entity = new DetachableEntity("Change log of guarantee 673756");
+        unitOfWork.Added.Add(entity);
+        unitOfWork.OnCancel = () => entity.Detach();
+
+#pragma warning disable CS0618 // CancelChanges is obsolete under EF Core but still raises the cancel events the logger reports.
+        unitOfWork.CancelChanges();
+#pragma warning restore CS0618
+
+        var changeEvent = events.Single();
+        Assert.AreEqual(1, GetScalar(changeEvent, "AddedCount"), "Added count wrong");
+        CollectionAssert.AreEqual(
+            new[] { "DetachableEntity: Change log of guarantee 673756" },
+            GetSequence(changeEvent, "AddedEntities"),
+            "The entity must be described as it was before the cancel");
+    }
+
+    /// <summary>
     /// A save with nothing pending writes only a debug line and attaches no lists.
     /// </summary>
     [TestMethod]
@@ -145,6 +172,23 @@ public class UnitOfWorkChangeLoggerTests
     {
         /// <inheritdoc/>
         public override string ToString() => name;
+    }
+
+    /// <summary>
+    /// Entity whose ToString reads a navigation that a cancel clears, as a change log reading its
+    /// guarantee does once EF Core has detached it.
+    /// </summary>
+    private sealed class DetachableEntity(string name) : EntityBase
+    {
+        private bool detached;
+
+        /// <summary>
+        /// Clears the entity's navigation, as detaching it from the unit of work does.
+        /// </summary>
+        public void Detach() => this.detached = true;
+
+        /// <inheritdoc/>
+        public override string ToString() => this.detached ? throw new System.InvalidOperationException("Navigation cleared by the cancel") : name;
     }
 
     /// <summary>
