@@ -22,7 +22,9 @@ namespace Damara.Blazor.Telerik;
 /// copy of it. If the page fails again while it is being re-created, or keeps failing in
 /// quick succession (a page whose load itself fails), the boundary stops re-creating it
 /// and shows an error message in its place instead, so a page that cannot render does not
-/// loop or bring the circuit down.
+/// loop or bring the circuit down. Exceptions arriving after the circuit has ended (its
+/// service scope disposed, e.g. a component's after-render work resolving a service once the
+/// tab has closed) cannot be shown to anyone and are logged at debug level only.
 /// </remarks>
 /// <seealso cref="ErrorBoundaryBase" />
 public partial class ApplicationErrorBoundary : ErrorBoundaryBase, IDisposable
@@ -117,6 +119,33 @@ public partial class ApplicationErrorBoundary : ErrorBoundaryBase, IDisposable
     private NavigationManager NavigationManager { get; set; }
 
     /// <summary>
+    /// Gets or sets the circuit's service provider, used to tell whether the circuit has ended.
+    /// </summary>
+    [Inject]
+    private IServiceProvider Services { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the circuit has ended: its service scope has been
+    /// disposed. The circuit disposes its renderer before its scope, so from then on nothing
+    /// reaches the browser and no dialog or page can be shown.
+    /// </summary>
+    private bool CircuitEnded
+    {
+        get
+        {
+            try
+            {
+                this.Services.GetService(typeof(IServiceProvider));
+                return false;
+            }
+            catch (ObjectDisposedException)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
     /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
     /// </summary>
     public void Dispose()
@@ -148,12 +177,26 @@ public partial class ApplicationErrorBoundary : ErrorBoundaryBase, IDisposable
 
     /// <summary>
     /// Logs the exception with a support reference, shows the dialog, and re-creates the page
-    /// behind it unless the page has shown it cannot be rendered.
+    /// behind it unless the page has shown it cannot be rendered. An exception that arrives
+    /// after the circuit has ended (a component still finishing its work while the circuit is
+    /// torn down) is logged at debug level only: nobody can see it any more.
     /// </summary>
     /// <param name="exception">The exception.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
     protected override Task OnErrorAsync(Exception exception)
     {
+        if (this.CircuitEnded)
+        {
+            this.Logger
+                .ForContext(this.GetType())
+                .Debug(exception, "Exception after the circuit ended at {Location} ignored", this.NavigationManager.Uri);
+
+            // Clear the base class's exception all the same: one arriving while it is set is
+            // rethrown and fails the circuit. The renderer is disposed, so nothing is re-created.
+            _ = this.RecreateChildContentAsync();
+            return Task.CompletedTask;
+        }
+
         this.ErrorReference = string.Format(
             "{0:yyyyMMdd-HHmmss}-{1}",
             DateTime.UtcNow,
